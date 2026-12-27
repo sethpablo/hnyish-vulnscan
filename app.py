@@ -52,12 +52,12 @@ if "report" not in st.session_state:
 
 with st.sidebar:
     st.markdown("## 🛡️ HNYISH")
-    st.caption("VULNSCAN · Phase 1")
+    st.caption("VULNSCAN · Phase 2 preview")
     page = st.radio("WORKSPACE", ["Overview", "New Scan", "Scan Results", "About"])
     st.divider()
     st.caption("DAST foundation")
-    st.caption("Crawler · Passive checks · Evidence")
-    st.caption("Build 0.2.0 · Preview")
+    st.caption("Crawler · Detection · Verification")
+    st.caption("Build 0.3.0 · Phase 2")
 
 st.markdown("""
 <div class="hero">
@@ -228,4 +228,4 @@ elif page == "About":
 """)
 
 st.divider()
-st.caption("© 2026 HNYISH VENTURES PRIVATE LIMITED · HNYISH VULNSCAN 0.2.0 · Phase 1 preview")
+st.caption("© 2026 HNYISH VENTURES PRIVATE LIMITED · HNYISH VULNSCAN 0.3.0 · Phase 2 preview")
