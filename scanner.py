@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from detectors import normalize_findings, risk_score
+
 
 class ScanError(Exception):
     """Expected, user-safe scan failure."""
@@ -184,7 +186,7 @@ class ZapClient:
             "resolved_public_ips": addresses,
             "pages_discovered": len(urls),
             "urls": urls[:500],
-            "findings": findings,
+            "findings": findings,\n            "risk_score": risk_score(findings),\n            "verification_policy": "Passive evidence only; findings are not exploit-verified.",
             "started_at": datetime.now(timezone.utc).isoformat(),
             "completed_at": datetime.now(timezone.utc).isoformat(),
             "limitations": [
