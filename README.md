@@ -83,3 +83,17 @@ Stop the services with `Ctrl+C`, or run `docker compose down`.
 ## License
 
 Add a license before accepting external contributions or distributing binaries.
+
+
+## Phase 2 preview (v0.3.0)
+
+Phase 2 adds passive response analysis to responses already captured during the in-scope ZAP crawl:
+- Security-header presence checks (HSTS, CSP, nosniff, Referrer-Policy and Permissions-Policy).
+- Cookie attribute review for Secure, HttpOnly and SameSite.
+- Heuristic review signal for POST forms without a commonly named hidden CSRF token. This is not proof of a CSRF vulnerability.
+- Finding normalization/deduplication using stable fingerprints.
+- A transparent 0-100 triage score for prioritization. It is not CVSS, a security grade or proof of exploitability.
+- Bounded analysis of up to 200 ZAP-captured responses; this module sends no extra requests and does not submit forms or inject payloads.
+- Unit tests in `tests/test_detectors.py`.
+
+All custom observations are passive review signals. They are marked unverified and should be manually validated. Phase 2 does not yet include active SQL injection or XSS payload testing, DOM execution analysis, authenticated scanning or API fuzzing.
