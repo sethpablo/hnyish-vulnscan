@@ -1,27 +1,85 @@
-# HNYISH VULNSCAN — MVP
+# HNYISH VULNSCAN
 
-Founder-branded early-access prototype for limited website security hygiene checks.
+**Discover. Verify. Remediate. Secure.**
 
-## Included
-- DNS TXT ownership verification per session.
-- Public DNS resolution with non-public IP blocking.
-- HTTPS TLS certificate expiry check.
-- Selected HTTPS response-header checks.
-- Downloadable plain-text findings report.
+HNYISH VULNSCAN is an early-stage Dynamic Application Security Testing (DAST) project from HNYISH VENTURES PRIVATE LIMITED.
 
-## Run locally
-Python 3.10+:
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
+## Phase 1 foundation (v0.2.0)
 
-## Free hosting
-Deploy on [Streamlit Community Cloud](https://share.streamlit.io/). Select this repository, branch `main`, and main file `app.py`. The service will assign a public `*.streamlit.app` URL.
+This branch upgrades the original TLS/header-only prototype with a self-hosted OWASP ZAP baseline workflow.
 
-## Important limitations
-This is not a penetration testing platform, security certification, or guarantee of safety. It does not perform exploit testing, authenticated testing, crawling, or vulnerability exploitation. It has no user accounts, billing, database, persistent report storage, tenant isolation, or production monitoring. Do not process sensitive customer data or sell this as a comprehensive VAPT report.
+### Included
+- Streamlit security workspace and scan-results UI.
+- Per-session DNS TXT ownership challenge.
+- Public DNS preflight that blocks non-global IP addresses.
+- Exact-host ZAP context for crawling.
+- OWASP ZAP spider crawl.
+- Passive scan alert collection (active scanner is not invoked).
+- JSON and CSV report downloads.
+- Docker Compose deployment with the ZAP API kept off the host-published ports.
 
-Before commercial production use, obtain a qualified security review and add robust network-layer SSRF/DNS-rebinding protection, authentication/MFA, tenant isolation, audit logging, secure storage, rate limiting, monitoring, formal authorisation records, privacy/legal review, and independently validated checks.
+### Not included
+- Active vulnerability scanning or exploit verification.
+- Authenticated browser workflows.
+- Dedicated REST/GraphQL/SOAP API scanner.
+- Multi-user SaaS, billing, persistent database or tenant isolation.
+- Enterprise SSO, team management or compliance certification.
 
-Only assess domains you own or have explicit written permission to test. The source repository is public; never commit secrets, credentials, customer reports or private data.
+## Run locally with Docker
+
+Requirements: Docker Engine and Docker Compose plugin.
+
+1. Clone the repository and switch to this branch:
+   ```bash
+   git clone https://github.com/sethpablo/hnyish-vulnscan.git
+   cd hnyish-vulnscan
+   git checkout phase1-dast-foundation
+   ```
+2. Create a local environment file and set a long random API key:
+   ```bash
+   cp .env.example .env
+   ```
+   Replace `ZAP_API_KEY` in `.env`. Never commit this file.
+3. Start the services:
+   ```bash
+   docker compose up --build
+   ```
+4. Open [http://localhost:8501](http://localhost:8501).
+5. Enter an HTTPS hostname you control. Add the displayed TXT record:
+   - Name: `_hnyish-verify.your-domain.example`
+   - Value: `hnyish-verification=<session-token>`
+6. Verify ownership, then start the safe baseline scan.
+
+Stop the services with `Ctrl+C`, or run `docker compose down`.
+
+## Safety model and limitations
+
+- Only scan websites you own or have explicit written permission to assess.
+- The app requires a session-specific DNS TXT proof before starting a scan.
+- The crawler context includes only the exact verified hostname.
+- This release runs crawling and passive analysis only. It does not call the ZAP active scanner.
+- The ZAP API is not published to the host; the app reaches it over a private Compose network.
+- DNS preflight is not a complete defense against DNS rebinding or malicious redirect behavior. Do not expose this preview as a public multi-tenant scanner. Before any public SaaS deployment, add network-level egress filtering, DNS pinning/revalidation at the scanner boundary, redirect enforcement, authentication, tenant isolation, persistent audit logs, abuse controls, resource quotas and an independent security review.
+- A passive scan can miss vulnerabilities. No alerts is not proof of security. Findings require expert review.
+- This preview is not a penetration test, VAPT certificate or compliance attestation.
+
+## Development roadmap
+
+1. Phase 1: safe crawl, passive checks, ownership proof and export.
+2. Phase 2: custom detection modules, evidence normalization and validated false-positive handling.
+3. Phase 3: authenticated workflows and API security testing.
+4. Phase 4: AI-assisted triage and remediation with evidence grounding.
+5. Phase 5: secure multi-tenant SaaS, scheduling and subscriptions.
+6. Phase 6: hardened self-hosted enterprise distribution, RBAC, SSO and audit controls.
+
+## Project structure
+
+- `app.py` — user interface.
+- `scanner.py` — target validation, ownership proof and ZAP orchestration.
+- `Dockerfile` — application container.
+- `docker-compose.yml` — app and private ZAP service.
+- `.env.example` — local configuration template.
+
+## License
+
+Add a license before accepting external contributions or distributing binaries.
