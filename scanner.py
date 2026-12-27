@@ -34,15 +34,15 @@ def normalise_target(raw: str) -> Target:
     parsed = urlparse(value if "://" in value else "https://" + value)
     host = (parsed.hostname or "").lower().rstrip(".")
     if parsed.scheme != "https":
-        raise ScanError("Only HTTPS targets are supported in this preview.")
+        raise ScanError("Only HTTPS targets are supported.")
     if not host or parsed.username or parsed.password:
-        raise ScanError("Enter a valid HTTPS website URL without embedded credentials.")
+        raise ScanError("Enter a valid HTTPS URL without embedded credentials.")
     try:
         port = parsed.port
     except ValueError as exc:
         raise ScanError("Invalid port in target URL.") from exc
     if port not in (None, 443):
-        raise ScanError("Only the standard HTTPS port (443) is supported.")
+        raise ScanError("Only standard HTTPS port 443 is supported.")
     if not re.fullmatch(r"[a-z0-9.-]+", host) or "." not in host:
         raise ScanError("Enter a valid public DNS hostname.")
     if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
@@ -52,11 +52,10 @@ def normalise_target(raw: str) -> Target:
     except ValueError:
         pass
     else:
-        raise ScanError("IP-address targets are not supported. Use a verified DNS hostname.")
-    path = parsed.path or "/"
+        raise ScanError("IP-address targets are not supported; use a verified DNS hostname.")
     if parsed.query or parsed.fragment:
-        raise ScanError("For this preview, enter the site origin or a path without query strings or fragments.")
-    return Target(host=host, url=f"https://{host}{path}")
+        raise ScanError("Enter a site origin or path without query strings or fragments.")
+    return Target(host=host, url=f"https://{host}{parsed.path or '/'}")
 
 
 def check_public_dns(host: str) -> list[str]:
@@ -68,9 +67,8 @@ def check_public_dns(host: str) -> list[str]:
     if not addresses:
         raise ScanError("The hostname has no usable DNS address.")
     for address in addresses:
-        ip = ipaddress.ip_address(address)
-        if not ip.is_global:
-            raise ScanError("The hostname resolves to a non-public IP address. The scan was blocked.")
+        if not ipaddress.ip_address(address).is_global:
+            raise ScanError("The hostname resolves to a non-public IP address. Scan blocked.")
     return addresses
 
 
@@ -83,13 +81,13 @@ def verify_dns_txt(host: str, token: str) -> bool:
         )
         response.raise_for_status()
         answers = response.json().get("Answer", [])
-    except requests.RequestException as exc:
-        raise ScanError("Could not check the DNS TXT record. Retry in a moment.") from exc
+    except (requests.RequestException, ValueError) as exc:
+        raise ScanError("Could not check the DNS TXT record. Retry shortly.") from exc
     expected = f"hnyish-verification={token}"
-    for answer in answers:
-        if answer.get("type") == 16 and expected in answer.get("data", "").replace('"', ""):
-            return True
-    return False
+    return any(
+        answer.get("type") == 16 and expected in answer.get("data", "").replace('"', "")
+        for answer in answers
+    )
 
 
 class ZapClient:
@@ -98,17 +96,20 @@ class ZapClient:
         self.api_key = os.getenv("ZAP_API_KEY", "")
         self.timeout = int(os.getenv("SCAN_TIMEOUT_SECONDS", "600"))
         if not self.api_key:
-            raise ScanError("ZAP_API_KEY is not configured. Copy .env.example to .env and set a strong key.")
+            raise ScanError("ZAP_API_KEY is not configured. Create the .env file first.")
 
     def call(self, component: str, kind: str, operation: str, **params):
         endpoint = f"{self.base_url}/JSON/{component}/{kind}/{operation}/"
-        query = {"apikey": self.api_key, **params}
         try:
-            response = requests.get(endpoint, params=query, timeout=20)
+            response = requests.get(
+                endpoint, params={"apikey": self.api_key, **params}, timeout=30
+            )
             response.raise_for_status()
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
-            raise ScanError("The OWASP ZAP service is unavailable or returned an invalid response.") from exc
+            raise ScanError(
+                "OWASP ZAP is unavailable or returned an invalid response. Check Docker logs."
+            ) from exc
         if isinstance(payload, dict) and payload.get("code") not in (None, "OK"):
             raise ScanError(f"Scanner API error: {payload.get('message', 'unknown error')}")
         return payload
@@ -135,7 +136,6 @@ class ZapClient:
         raise ScanError("Passive analysis did not finish before the time limit.")
 
     def baseline_scan(self, target: Target):
-        # Recheck DNS immediately before delegating to the isolated scanner service.
         addresses = check_public_dns(target.host)
         context_name = "hnyish-" + secrets.token_hex(6)
         self.call("core", "action", "newSession", name=context_name, overwrite="true")
@@ -143,28 +143,30 @@ class ZapClient:
         if not context.get("contextId"):
             raise ScanError("Could not create a scanner scope context.")
         scope_regex = r"^https://" + re.escape(target.host) + r"(?::443)?/.*$"
-        self.call("context", "action", "includeInContext", contextName=context_name, regex=scope_regex)
-        self.call("spider", "action", "scan", url=target.url, contextName=context_name,
-                  maxChildren="200", recurse="true", subtreeOnly="true")
-        scan_id = self.call("spider", "view", "scans").get("scans", [])
-        if not scan_id:
-            raise ScanError("The scanner did not create a crawl job.")
-        active_scan_id = str(scan_id[-1].get("id", ""))
-        if not active_scan_id:
-            raise ScanError("The scanner returned an invalid crawl job.")
-        self.wait_for_spider(active_scan_id)
+        self.call(
+            "context", "action", "includeInContext",
+            contextName=context_name, regex=scope_regex
+        )
+        self.call(
+            "spider", "action", "scan", url=target.url, contextName=context_name,
+            maxChildren="200", recurse="true", subtreeOnly="true"
+        )
+        scans = self.call("spider", "view", "scans").get("scans", [])
+        if not scans or not scans[-1].get("id"):
+            raise ScanError("The scanner did not return a valid crawl job.")
+        self.wait_for_spider(str(scans[-1]["id"]))
         self.wait_for_passive()
-        urls_payload = self.call("core", "view", "urls", baseurl=target.url)
-        urls = urls_payload.get("urls", [])
-        alerts_payload = self.call("core", "view", "alerts", baseurl=target.url, start="0", count="500")
-        alerts = alerts_payload.get("alerts", [])
+
+        urls = self.call("core", "view", "urls", baseurl=target.url).get("urls", [])
+        alerts = self.call(
+            "core", "view", "alerts", baseurl=target.url, start="0", count="500"
+        ).get("alerts", [])
         findings = []
         for alert in alerts:
-            risk = (alert.get("risk") or "0").strip()
-            risk_name = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}.get(risk, "Informational")
+            risk = str(alert.get("risk", "0")).strip()
             findings.append({
                 "name": alert.get("name", "Unnamed alert"),
-                "risk": risk_name,
+                "risk": {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}.get(risk, "Informational"),
                 "confidence": alert.get("confidence", "Unknown"),
                 "url": alert.get("url", ""),
                 "method": alert.get("method", ""),
@@ -176,25 +178,47 @@ class ZapClient:
                 "cwe_id": alert.get("cweid", ""),
                 "wasc_id": alert.get("wascid", ""),
                 "plugin_id": alert.get("pluginId", ""),
+                "category": "OWASP ZAP passive alert",
+                "verified": False,
             })
+
+        # Analyze a bounded sample of responses already captured by ZAP.
+        # This module sends no additional requests to the target.
+        observed_messages = self.call(
+            "core", "view", "messages", baseurl=target.url, start="0", count="200"
+        ).get("messages", [])
+        for message in observed_messages:
+            response_header = message.get("responseHeader", "")
+            response_body = message.get("responseBody", "")
+            response_url = message.get("url", "")
+            if response_url and response_header:
+                findings.extend(
+                    analyze_observed_response(response_url, response_header, response_body)
+                )
+
+        findings = normalize_findings(findings)
+        now = datetime.now(timezone.utc).isoformat()
         return {
             "product": "HNYISH VULNSCAN",
-            "version": "0.2.0",
-            "engine": "OWASP ZAP — spider + passive analysis",
-            "scan_type": "Safe baseline; active scan disabled",
+            "version": "0.3.1",
+            "engine": "OWASP ZAP spider + passive analysis + HNYISH response checks",
+            "scan_type": "Passive baseline; active scan disabled",
             "target": target.url,
             "resolved_public_ips": addresses,
             "pages_discovered": len(urls),
             "responses_analyzed": len(observed_messages),
             "urls": urls[:500],
-            "findings": findings,\n            "risk_score": risk_score(findings),\n            "verification_policy": "Passive evidence only; findings are not exploit-verified.",
-            "started_at": datetime.now(timezone.utc).isoformat(),
-            "completed_at": datetime.now(timezone.utc).isoformat(),
+            "findings": findings,
+            "risk_score": risk_score(findings),
+            "verification_policy": "Passive evidence only; findings are not exploit-verified.",
+            "started_at": now,
+            "completed_at": now,
             "limitations": [
                 "Passive baseline only; no active exploit testing was performed.",
                 "No findings does not mean the application is secure.",
                 "DNS preflight does not replace network-level egress restrictions.",
                 "Only the exact verified hostname is included in the crawl context.",
+                "Heuristic CSRF and header observations require manual validation.",
             ],
         }
 
@@ -207,8 +231,3 @@ def run_baseline_scan(host: str, progress_callback=None) -> dict:
     if progress_callback:
         progress_callback("Crawling the verified hostname")
     return client.baseline_scan(target)
-
-
-def build_report(*args, **kwargs):
-    # Reserved for the next reporting milestone.
-    raise NotImplementedError

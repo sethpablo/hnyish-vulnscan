@@ -1,5 +1,4 @@
 import json
-import os
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -7,7 +6,6 @@ import streamlit as st
 
 from scanner import (
     ScanError,
-    build_report,
     check_public_dns,
     make_verification_token,
     normalise_target,
@@ -52,12 +50,12 @@ if "report" not in st.session_state:
 
 with st.sidebar:
     st.markdown("## 🛡️ HNYISH")
-    st.caption("VULNSCAN · Phase 2 preview")
+    st.caption("VULNSCAN · Phase 2")
     page = st.radio("WORKSPACE", ["Overview", "New Scan", "Scan Results", "About"])
     st.divider()
     st.caption("DAST foundation")
     st.caption("Crawler · Detection · Verification")
-    st.caption("Build 0.3.0 · Phase 2")
+    st.caption("Build 0.3.1 · Phase 2")
 
 st.markdown("""
 <div class="hero">
@@ -163,11 +161,12 @@ elif page == "Scan Results":
     else:
         findings = report.get("findings", [])
         counts = {risk: sum(1 for f in findings if f.get("risk") == risk) for risk in ["High", "Medium", "Low", "Informational"]}
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Pages discovered", report.get("pages_discovered", 0))
-        m2.metric("Findings", len(findings))
-        m3.metric("High risk", counts["High"])
-        m4.metric("Medium risk", counts["Medium"])
+        m2.metric("Responses analyzed", report.get("responses_analyzed", 0))
+        m3.metric("Findings", len(findings))
+        m4.metric("High risk", counts["High"])
+        m5.metric("Triage score", str(report.get("risk_score", 0)) + "/100")
         st.caption(f"Target: {report['target']} · Completed: {report['completed_at']} · Engine: {report['engine']}")
         if findings:
             df = pd.DataFrame([{
@@ -228,4 +227,4 @@ elif page == "About":
 """)
 
 st.divider()
-st.caption("© 2026 HNYISH VENTURES PRIVATE LIMITED · HNYISH VULNSCAN 0.3.0 · Phase 2 preview")
+st.caption("© 2026 HNYISH VENTURES PRIVATE LIMITED · HNYISH VULNSCAN 0.3.0 · Phase 2")

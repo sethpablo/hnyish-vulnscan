@@ -1,0 +1,7 @@
+@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0run-windows.ps1"
+if errorlevel 1 (
+  echo.
+  echo Startup failed. Read the error above.
+  pause
+)

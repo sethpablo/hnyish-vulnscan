@@ -97,3 +97,38 @@ Phase 2 adds passive response analysis to responses already captured during the 
 - Unit tests in `tests/test_detectors.py`.
 
 All custom observations are passive review signals. They are marked unverified and should be manually validated. Phase 2 does not yet include active SQL injection or XSS payload testing, DOM execution analysis, authenticated scanning or API fuzzing.
+
+## Windows 10/11 quick start (Phase 2 preview)
+
+### Requirements
+- Windows 10/11 64-bit.
+- Docker Desktop for Windows, using the WSL 2 backend.
+- Git for Windows (for cloning the repository).
+- Virtualization enabled in BIOS/UEFI if Docker Desktop requests it.
+
+### Install and run
+1. Install Docker Desktop: https://www.docker.com/products/docker-desktop/
+2. Install Git for Windows: https://git-scm.com/download/win
+3. Start Docker Desktop and wait until its engine is running.
+4. Open PowerShell and run:
+
+   ```powershell
+   git clone https://github.com/sethpablo/hnyish-vulnscan.git
+   cd hnyish-vulnscan
+   git fetch origin
+   git checkout windows-runner-phase2-fix
+   .\START-HNYISH-WINDOWS.bat
+   ```
+
+5. The launcher creates a local `.env` file with a random ZAP API key, builds the app and scanner containers, and opens http://localhost:8501 when ready.
+
+To stop the stack, double-click `STOP-HNYISH-WINDOWS.bat` or run `docker compose down` in PowerShell.
+
+### Troubleshooting
+- If `docker` is not recognized, restart PowerShell after installing Docker Desktop. Confirm Docker Desktop is open and run `docker --version`.
+- If Docker Engine is unavailable, open Docker Desktop and wait for the engine to finish starting.
+- If the dashboard does not load, run `docker compose ps` and `docker compose logs --tail=100`.
+- Keep the generated `.env` private. Never upload it to GitHub or share its API key.
+
+### Phase 2 implementation status
+This development branch includes passive response checks for security headers and cookie attributes, a heuristic CSRF form review signal, finding deduplication, and an internal triage score. These are not proof of exploitability. Active SQL injection/XSS testing, authenticated workflows, API fuzzing, and production SaaS hardening are not implemented in this release.
