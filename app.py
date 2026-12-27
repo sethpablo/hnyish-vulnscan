@@ -1,5 +1,4 @@
 import json
-import os
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -7,7 +6,6 @@ import streamlit as st
 
 from scanner import (
     ScanError,
-    build_report,
     check_public_dns,
     make_verification_token,
     normalise_target,
